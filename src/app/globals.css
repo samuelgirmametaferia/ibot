@@ -1,26 +1,165 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --background: #f1f5f9;
+  --foreground: #0f172a;
+  --surface: #ffffff;
+  --surface-muted: #e2e8f0;
+  --border: #cbd5e1;
+  --border-strong: #94a3b8;
+  --text-muted: #334155;
+  --text-muted-strong: #1e293b;
+  --note-bg: #fff7cc; /* soft yellow for notes */
+  --note-text: #1f2937;
+  --column-bg: var(--surface-muted);
+  --card-bg: var(--surface);
+  --edge: #94a3b8;
+  --edge-selected: #2563eb;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #020617;
+  --foreground: #f8fafc;
+  --surface: #0f172a;
+  --surface-muted: #1e293b;
+  --border: #334155;
+  --border-strong: #475569;
+  --text-muted: #cbd5f5;
+  --text-muted-strong: #e2e8f0;
+  --note-bg: #3a2f00; /* warm deep for contrast in dark */
+  --note-text: #fff7cc;
+  --column-bg: #0b1220;
+  --card-bg: var(--surface);
+  --edge: #64748b;
+  --edge-selected: #60a5fa;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.bg-white {
+  background-color: var(--surface) !important;
+}
+
+.bg-gray-50,
+.bg-gray-100 {
+  background-color: var(--surface-muted) !important;
+}
+
+.border-gray-200 {
+  border-color: var(--border) !important;
+}
+
+.border-gray-300 {
+  border-color: var(--border-strong) !important;
+}
+
+.text-gray-400 {
+  color: var(--text-muted) !important;
+}
+
+.text-gray-500 {
+  color: var(--text-muted) !important;
+}
+
+.text-gray-600 {
+  color: var(--text-muted-strong) !important;
+}
+
+.text-gray-700 {
+  color: var(--foreground) !important;
+}
+
+.bg-white\/70 {
+  background-color: color-mix(in srgb, var(--surface) 70%, transparent) !important;
+}
+
+[data-theme="dark"] .shadow-sm,
+[data-theme="dark"] .shadow-inner {
+  box-shadow: none;
+}
+
+/* Improve link and button hover contrast across themes */
+a:hover, button:hover {
+  filter: none;
+}
+
+[data-theme="dark"] a:hover,
+[data-theme="dark"] button:hover {
+  color: var(--foreground) !important;
+}
+
+/* Utility for high-contrast hover backgrounds */
+.hover\:bg-contrast:hover {
+  background-color: color-mix(in srgb, var(--foreground) 10%, transparent) !important;
+}
+
+/* Outline and focus rings tuned for both themes */
+.focus-visible\:ring-contrast:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--foreground) 30%, transparent);
+  outline-offset: 2px;
+}
+
+/* Light theme subtle improvements */
+[data-theme="light"] .btn,
+:root .btn {
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+}
+
+[data-theme="dark"] .btn {
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+}
+
+/* Canvas specific palette utilities */
+.note-card {
+  background: var(--note-bg) !important;
+  color: var(--note-text) !important;
+}
+
+.column-card {
+  background: var(--column-bg) !important;
+}
+
+.file-card, .link-card {
+  background: var(--card-bg) !important;
+}
+
+.edge-line {
+  stroke: var(--edge);
+  stroke-width: 2;
+}
+
+.edge-line--selected {
+  stroke: var(--edge-selected);
+  stroke-width: 3;
+}
+
+/* Text clamping and safe wrapping utilities */
+.clamp-2 {
+  display: -webkit-box;
+  line-clamp: 2;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.clamp-3 {
+  display: -webkit-box;
+  line-clamp: 3;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.break-anywhere {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }

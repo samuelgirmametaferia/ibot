@@ -1,36 +1,57 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+## Overview
 
-## Getting Started
+I-Bot is a Next.js application for managing organizations, inventory, and project resources. Authentication is handled with NextAuth credentials + email codes, while Prisma (SQLite in development) stores users, organizations, and global role assignments.
 
-First, run the development server:
+## Development
+
+1. Install dependencies
+	```bash
+	npm install
+	```
+2. Apply Prisma schema and generate the client
+	```bash
+	npm run prisma:db:push
+	npm run prisma:generate
+	```
+3. Seed demo data (creates demo users and inventory)
+	```bash
+	npm run seed
+	```
+4. Start the dev server
+	```bash
+	npm run dev
+	```
+
+The app runs at [http://localhost:3000](http://localhost:3000). Demo credentials are shown when the seed script completes.
+
+## Organization overview
+
+- Visit `/orgs/{slug}` to see each organization’s snapshot: roster with badge hierarchy, historical projects (including materials), current inventory, and (for holders/managers/admins) outstanding project requests.
+- Authorized members can remove teammates with an equal or lower rank directly from the roster, while everyone can review who’s involved and their published status message.
+
+## Managing global administrators
+
+If you need to elevate an existing account (for example, one that predates the new global admin system), run:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run grant:global-admin -- user@example.com [optionalNewPassword]
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The command will:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Ensure the user is recorded as a global admin.
+- Mark the email as verified if it wasn’t already.
+- Optionally set a replacement password when you provide the third argument.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+After running the command you can sign in with the updated account and manage other global admins from the app’s Status Controls page.
 
-## Learn More
+## Account deletion
 
-To learn more about Next.js, take a look at the following resources:
+Users can delete their own account from the Profile page. Deletion removes:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- The profile record and status message
+- Organization memberships
+- Global admin assignments (unless they are the final global admin)
+- Projects and resource requests created or owned by the user
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The action is irreversible. To protect operations the last remaining global admin must transfer the role before deleting their account.

@@ -1,0 +1,388 @@
+// Prisma schema for I-Bot: organizations, RBAC, projects, inventory, and resource requests
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "windows"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  GLOBAL_ADMIN
+  ORGANIZATION_ADMIN
+  MANAGER
+  HOLDER
+  MEMBER
+  VIEWER
+}
+
+enum ProjectStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  IN_PROGRESS
+  COMPLETED
+  ARCHIVED
+}
+
+enum ResourceStatus {
+  REQUIRED
+  ALLOCATED
+  REQUESTED
+  FULFILLED
+  BACKORDERED
+  UNAVAILABLE
+}
+
+enum RequestStatus {
+  PENDING
+  SENT
+  APPROVED
+  REJECTED
+  FULFILLED
+  CANCELLED
+}
+
+enum ReportStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id             String                 @id @default(cuid())
+  email          String                 @unique
+  name           String?
+  status         String?
+  hashedPassword String?
+  emailVerified  DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  memberships    OrganizationMembership[]
+  globalRoles    GlobalRoleAssignment[]
+  projects       Project[]              @relation("ProjectCreatedBy")
+  requests       ResourceRequest[]      @relation("RequestsBy")
+  holdings       ResourceRequest[]      @relation("RequestsToHolder")
+  sentOrganizationInvites OrganizationInvite[] @relation("OrganizationInviteInviter")
+  loginCodes     VerificationCode[]
+  resetTokens    PasswordResetToken[]
+  verificationTokens EmailVerificationToken[]
+  bans           UserBan[]              @relation("UserBanTarget")
+  issuedBans     UserBan[]              @relation("UserBanIssuedBy")
+  reportsCreated Report[]               @relation("ReportsCreated")
+  reportsResolved Report[]              @relation("ReportsResolved")
+  reportsTargeted Report[]              @relation("ReportsTarget")
+  uploadedAssets UploadedAsset[]
+}
+
+enum OrganizationVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+model Organization {
+  id        String      @id @default(cuid())
+  name      String
+  slug      String      @unique
+  visibility OrganizationVisibility @default(PUBLIC)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  memberships OrganizationMembership[]
+  projects    Project[]
+  items       ResourceItem[]
+  requests    ResourceRequest[]
+  invites     OrganizationInvite[]
+  reports     Report[]
+  bans        UserBan[]
+  assets      UploadedAsset[]
+}
+
+model OrganizationMembership {
+  id             String        @id @default(cuid())
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  role           Role
+  createdAt      DateTime      @default(now())
+
+  @@unique([userId, organizationId, role], name: "unique_membership_per_role")
+}
+
+model GlobalRoleAssignment {
+  id        String  @id @default(cuid())
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  role      Role
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Project {
+  id             String       @id @default(cuid())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  name           String
+  description    String?
+  longDescription String?
+  posterUrl      String?
+  milanoteUrl    String?
+  ideas          Json?        // array of strings
+  updates        Json?        // array of strings
+  participants   Json?        // array of strings (names/emails)
+  status         ProjectStatus @default(DRAFT)
+  deadlineAt     DateTime?
+  nextReminderAt DateTime?
+  reminderIntervalDays Int?   // days between reminders; default 7 when set
+  createdBy      User          @relation("ProjectCreatedBy", fields: [createdById], references: [id])
+  createdById    String
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  requirements ProjectResource[]
+  resourceRequests ResourceRequest[]
+  canvas         ProjectCanvas?
+}
+
+enum CanvasNodeType {
+  TEXT
+  IMAGE
+  NOTE
+}
+
+model ProjectCanvas {
+  id        String   @id @default(cuid())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  nodes CanvasNode[]
+  edges CanvasEdge[]
+  snapshots CanvasSnapshot[]
+}
+
+model CanvasNode {
+  id        String         @id @default(cuid())
+  canvas    ProjectCanvas  @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  canvasId  String
+  type      CanvasNodeType
+  x         Float
+  y         Float
+  width     Float?
+  height    Float?
+  zIndex    Int            @default(1)
+  data      Json           // arbitrary payload, e.g., { text, url }
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  // Edges referencing this node
+  outgoingEdges CanvasEdge[] @relation("EdgeSource")
+  incomingEdges CanvasEdge[] @relation("EdgeTarget")
+
+  // Helpful indexes for querying/updating positions
+  @@index([canvasId, zIndex])
+}
+
+model CanvasEdge {
+  id           String        @id @default(cuid())
+  canvas       ProjectCanvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  canvasId     String
+  sourceNode   CanvasNode    @relation("EdgeSource", fields: [sourceNodeId], references: [id], onDelete: Cascade)
+  sourceNodeId String
+  targetNode   CanvasNode    @relation("EdgeTarget", fields: [targetNodeId], references: [id], onDelete: Cascade)
+  targetNodeId String
+  label        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([canvasId])
+}
+
+model CanvasSnapshot {
+  id        String        @id @default(cuid())
+  canvas    ProjectCanvas @relation(fields: [canvasId], references: [id], onDelete: Cascade)
+  canvasId  String
+  version   Int
+  state     Json          // { nodes: CanvasNode[], edges: CanvasEdge[] } by shape
+  createdAt DateTime      @default(now())
+
+  @@unique([canvasId, version])
+  @@index([canvasId, createdAt])
+}
+
+model UploadedAsset {
+  id              String        @id @default(cuid())
+  organization    Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId  String?
+  url             String        @unique
+  mimeType        String
+  sizeBytes       Int?
+  width           Int?
+  height          Int?
+  uploadedBy      User?         @relation(fields: [uploadedById], references: [id])
+  uploadedById    String?
+  createdAt       DateTime      @default(now())
+
+  @@index([organizationId])
+}
+
+model ResourceItem {
+  id             String       @id @default(cuid())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  name           String
+  description    String?
+  imageUrl       String?
+  quantity       Int           @default(0)
+  physicalQuantity Int         @default(0)
+  inUseQuantity  Int           @default(0)
+  lostQuantity   Int           @default(0)
+  unit           String?       // e.g., pcs, kg, m
+  location       String?
+  sku            String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([organizationId, name])
+
+  projectUsages ProjectResource[]
+}
+
+model ProjectResource {
+  id             String        @id @default(cuid())
+  project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId      String
+  item           ResourceItem? @relation(fields: [itemId], references: [id])
+  itemId         String?
+  name           String        // name requested (if not existing item yet)
+  quantity       Int
+  unit           String?
+  status         ResourceStatus @default(REQUIRED)
+  requestedAt    DateTime?     
+  fulfilledAt    DateTime?
+}
+
+model ResourceRequest {
+  id             String        @id @default(cuid())
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  project        Project?      @relation(fields: [projectId], references: [id])
+  projectId      String?
+  resourceName   String
+  quantity       Int
+  unit           String?
+  toEmail        String?
+  status         RequestStatus @default(PENDING)
+  emailSentAt    DateTime?
+  requestedBy    User          @relation("RequestsBy", fields: [requestedById], references: [id])
+  requestedById  String
+  holder         User?         @relation("RequestsToHolder", fields: [holderId], references: [id])
+  holderId       String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([organizationId, status])
+}
+
+model UserBan {
+  id             String        @id @default(cuid())
+  user           User          @relation("UserBanTarget", fields: [userId], references: [id], onDelete: Cascade)
+  userId         String
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String?
+  bannedBy       User?         @relation("UserBanIssuedBy", fields: [bannedById], references: [id])
+  bannedById     String?
+  reason         String?
+  createdAt      DateTime      @default(now())
+  liftedAt       DateTime?
+
+  @@index([userId])
+  @@index([organizationId])
+  @@index([userId, organizationId])
+}
+
+model Report {
+  id             String        @id @default(cuid())
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  createdBy      User          @relation("ReportsCreated", fields: [createdById], references: [id], onDelete: Cascade)
+  createdById    String
+  title          String
+  description    String
+  status         ReportStatus  @default(OPEN)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  resolvedBy     User?         @relation("ReportsResolved", fields: [resolvedById], references: [id])
+  resolvedById   String?
+  resolvedAt     DateTime?
+  targetUser     User?         @relation("ReportsTarget", fields: [targetUserId], references: [id])
+  targetUserId   String?
+  resolutionNotes String?
+
+  @@index([organizationId, status])
+  @@index([createdById])
+  @@index([targetUserId])
+}
+
+model OrganizationInvite {
+  id             String       @id @default(cuid())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  inviter        User?        @relation("OrganizationInviteInviter", fields: [inviterId], references: [id])
+  inviterId      String?
+  email          String
+  role           Role
+  token          String       @unique
+  message        String?
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  cancelledAt    DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId, email])
+  @@unique([organizationId, email, role], name: "unique_invite_per_role")
+}
+
+model VerificationCode {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
